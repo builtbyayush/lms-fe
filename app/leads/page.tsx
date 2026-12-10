@@ -40,7 +40,7 @@ import {
 function LeadsContent() {
   const { leads, dateRange, deleteLead, deleteLeadsBulk, loadLeads, influencers, loadInfluencers, users, loadUsers, role } = useStore();
   const isAdmin = role === 'ADMIN';
-  const tableColSpan = isAdmin ? 11 : 9;
+  const tableColSpan = isAdmin ? 13 : 11;
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -699,6 +699,8 @@ function LeadsContent() {
                     <TableHead className="font-bold text-xs uppercase tracking-wider">Rating</TableHead>
                     <TableHead className="font-bold text-xs uppercase tracking-wider">GST</TableHead>
                     <TableHead className="font-bold text-xs uppercase tracking-wider">Status</TableHead>
+                    <TableHead className="font-bold text-xs uppercase tracking-wider">Paid</TableHead>
+                    <TableHead className="font-bold text-xs uppercase tracking-wider">Pending</TableHead>
                     <TableHead className="font-bold text-xs uppercase tracking-wider">Follow-up</TableHead>
                     <TableHead className="font-bold text-xs uppercase tracking-wider">Created</TableHead>
                     <TableHead className="font-bold text-xs uppercase tracking-wider text-right">Actions</TableHead>
@@ -776,6 +778,23 @@ function LeadsContent() {
                               Pending
                             </Badge>
                           )}
+                        </TableCell>
+                        <TableCell className="text-xs font-medium">
+                          {lead.converted
+                            ? `₹${Number(lead.amountPaid ?? lead.salesAmount ?? 0).toLocaleString()}`
+                            : '—'}
+                        </TableCell>
+                        <TableCell className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                          {lead.converted
+                            ? `₹${Number(
+                                lead.pendingAmount ??
+                                  Math.max(
+                                    0,
+                                    Number(lead.salesAmount || 0) -
+                                      Number(lead.amountPaid ?? lead.salesAmount ?? 0),
+                                  ),
+                              ).toLocaleString()}`
+                            : '—'}
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2 text-blue-600/80 text-xs font-semibold">
@@ -1004,6 +1023,32 @@ function LeadsContent() {
                 <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Payment information shared</p>
                 <p className="text-sm font-bold text-foreground">{viewingLead?.paymentInfoShared ? 'Yes' : 'No'}</p>
               </div>
+
+              {viewingLead?.converted && (
+                <div className="grid grid-cols-3 gap-4 pt-2 border-t border-border">
+                  <div>
+                    <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Sale amount</p>
+                    <p className="text-sm font-bold">₹{Number(viewingLead.salesAmount || 0).toLocaleString()}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Amount paid</p>
+                    <p className="text-sm font-bold">₹{Number(viewingLead.amountPaid ?? viewingLead.salesAmount ?? 0).toLocaleString()}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Pending amount</p>
+                    <p className="text-sm font-bold text-amber-700 dark:text-amber-300">
+                      ₹{Number(
+                        viewingLead.pendingAmount ??
+                          Math.max(
+                            0,
+                            Number(viewingLead.salesAmount || 0) -
+                              Number(viewingLead.amountPaid ?? viewingLead.salesAmount ?? 0),
+                          ),
+                      ).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Workflow Anchors */}
               <div className="grid grid-cols-2 gap-6 pt-4 border-t border-border">

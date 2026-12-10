@@ -165,6 +165,32 @@ function LeadDetails({ lead }: { lead: Lead }) {
             </div>
           } 
         />
+        {lead.converted && (
+          <>
+            <InfoCard
+              icon={TrendingUp}
+              label="Sale amount"
+              value={`₹${Number(lead.salesAmount || 0).toLocaleString()}`}
+            />
+            <InfoCard
+              icon={TrendingUp}
+              label="Amount paid"
+              value={`₹${Number(lead.amountPaid ?? lead.salesAmount ?? 0).toLocaleString()}`}
+            />
+            <InfoCard
+              icon={TrendingUp}
+              label="Pending amount"
+              value={`₹${Number(
+                lead.pendingAmount ??
+                  Math.max(
+                    0,
+                    Number(lead.salesAmount || 0) -
+                      Number(lead.amountPaid ?? lead.salesAmount ?? 0),
+                  ),
+              ).toLocaleString()}`}
+            />
+          </>
+        )}
         <InfoCard 
           icon={Calendar} 
           label="Created At" 
@@ -218,6 +244,18 @@ function SaleDetails({ sale }: { sale: Sale }) {
         <div className="flex-1">
           <p className="text-sm font-medium text-success mb-1">Total Sales Amount</p>
           <p className="text-4xl font-bold text-success">₹{sale.amount.toLocaleString()}</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Paid ₹{Number(sale.amountPaid ?? lead?.amountPaid ?? sale.amount).toLocaleString()}
+            {' · '}
+            Pending ₹{Number(
+              sale.pendingAmount ??
+                lead?.pendingAmount ??
+                Math.max(
+                  0,
+                  sale.amount - Number(sale.amountPaid ?? lead?.amountPaid ?? sale.amount),
+                ),
+            ).toLocaleString()}
+          </p>
         </div>
         <div className="flex flex-col items-end gap-2">
            <Badge variant={sale.gst ? 'info' : 'secondary'} className="text-sm px-4 py-1.5">

@@ -14,6 +14,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useStore } from '@/store';
+import { API_BASE_URL } from '@/lib/api';
 import { format } from 'date-fns';
 import { CalendarIcon, Star, CheckCircle, Loader2, Info, PhoneCall } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -31,6 +32,13 @@ import {
   fetchLeadById,
   otherOwnerLeadMessage,
 } from '@/lib/check-lead-mobile';
+import {
+  conversionProductPlans,
+  conversionProductPlanLabels,
+  marketplacePlatforms,
+  marketplacePlatformLabels,
+  type MarketplacePlatform,
+} from '@/lib/conversion-options';
 
 const toId = extractId;
 
@@ -66,8 +74,14 @@ const leadSchema = z.object({
   followUpDate: z.date().nullable().optional(),
   converted: z.boolean(),
   salesAmount: z.number().min(0).optional().nullable(),
+  amountPaid: z.number().min(0).optional().nullable(),
   gstStatus: z.enum(gstStatuses).default('NO'),
   paymentInfoShared: z.boolean().default(false),
+  conversionProductPlan: z
+    .enum(conversionProductPlans)
+    .or(z.literal(''))
+    .optional(),
+  marketplacePlatforms: z.array(z.enum(marketplacePlatforms)).default([]),
 }).superRefine((data, ctx) => {
   if (!data.followUpDate) {
     ctx.addIssue({
@@ -75,6 +89,44 @@ const leadSchema = z.object({
       message: 'Follow-up date is required',
       path: ['followUpDate'],
     });
+  }
+  if (data.converted) {
+    if (!data.conversionProductPlan) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Select a product / plan for this conversion',
+        path: ['conversionProductPlan'],
+      });
+    }
+    if (!data.marketplacePlatforms?.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Select at least one marketplace platform',
+        path: ['marketplacePlatforms'],
+      });
+    }
+    const amt = data.salesAmount;
+    if (amt == null || Number(amt) <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Sale amount is required when converting',
+        path: ['salesAmount'],
+      });
+    }
+    const paid = data.amountPaid;
+    if (paid == null || Number.isNaN(Number(paid))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Amount paid is required when converting',
+        path: ['amountPaid'],
+      });
+    } else if (amt != null && Number(paid) > Number(amt)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Amount paid cannot exceed the sale amount',
+        path: ['amountPaid'],
+      });
+    }
   }
   if (data.callStatus === 'WRONG_NUMBER') return;
   const r = data.rating;
@@ -99,7 +151,9 @@ interface LeadFormProps {
 
 export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, showCardWrapper = true }: LeadFormProps) {
   const router = useRouter();
-  const { influencers, addLead, updateLead, logContactAttempt, loadLeads, role } = useStore();
+  const { influencers, addLead, updateLead, retryAfterSalesSync, logContactAttempt, loadLeads, role, token } =
+    useStore();
+  const [planPrices, setPlanPrices] = useState<Partial<Record<string, number>>>({});
   const bootstrap = useLeadFormBootstrap(initialData?.id);
 
   const [originalLead, setOriginalLead] = useState<Lead | null>(null);
@@ -114,6 +168,12 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
   const [influencerReadOnly, setInfluencerReadOnly] = useState(false);
   /** Bumped after RHF `reset` so Radix Select trees remount and pick up programmatic values. */
   const [selectMountKey, setSelectMountKey] = useState(0);
+  const [afterSalesSyncMeta, setAfterSalesSyncMeta] = useState<{
+    status?: Lead['afterSalesSyncStatus'];
+    error?: string | null;
+    lastSyncAt?: string | null;
+  }>({});
+  const [retryingAfterSales, setRetryingAfterSales] = useState(false);
 
   const hydrationKeyRef = useRef<string | null>(null);
   const discoverySnapshotRef = useRef<{ mobileDigits: string; leadId: string } | null>(null);
@@ -173,8 +233,11 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
       followUpDate: null,
       converted: false,
       salesAmount: null,
+      amountPaid: 0,
       gstStatus: 'NO',
       paymentInfoShared: false,
+      conversionProductPlan: '',
+      marketplacePlatforms: [],
     },
   });
 
@@ -186,6 +249,49 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
   const paymentInfoShared = watch('paymentInfoShared');
   const stateField = watch('state');
   const influencerIdField = watch('influencerId');
+  const conversionProductPlan = watch('conversionProductPlan');
+  const salesAmountWatch = watch('salesAmount');
+  const amountPaidWatch = watch('amountPaid');
+  const pendingPreview = Math.max(
+    0,
+    (Number(salesAmountWatch) || 0) - (Number(amountPaidWatch) || 0),
+  );
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/sales/leads/conversion-options`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || cancelled) return;
+        const body = (await res.json()) as {
+          productPlans?: { id: string; price?: number }[];
+        };
+        const next: Partial<Record<string, number>> = {};
+        for (const plan of body.productPlans ?? []) {
+          if (plan?.id) next[plan.id] = Number(plan.price ?? 0);
+        }
+        if (!cancelled) setPlanPrices(next);
+      } catch {
+        /* prices stay empty; sale amount remains manual */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+  const selectedPlatforms = watch('marketplacePlatforms') ?? [];
+
+  const syncLeadMeta = (lead: Lead | null | undefined) => {
+    if (!lead) return;
+    setAfterSalesSyncMeta({
+      status: lead.afterSalesSyncStatus ?? undefined,
+      error: lead.afterSalesSyncError ?? null,
+      lastSyncAt: lead.afterSalesLastSyncAt ?? null,
+    });
+  };
 
   /** DB may store a state string not in the static list; Radix must have a matching <SelectItem />. */
   const stateListForSelect = useMemo((): string[] => {
@@ -223,6 +329,7 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
       setShowAlert(false);
       setInfluencerReadOnly(!!lead.influencerId);
       reset(values);
+      syncLeadMeta(lead);
       setSelectMountKey((k) => k + 1);
       return;
     }
@@ -252,9 +359,13 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
       followUpDate: null,
       converted: false,
       salesAmount: null,
+      amountPaid: 0,
       gstStatus: 'NO',
       paymentInfoShared: false,
+      conversionProductPlan: '',
+      marketplacePlatforms: [],
     });
+    setAfterSalesSyncMeta({});
     setSelectMountKey((k) => k + 1);
   }, [bootstrap, initialMobile, reset]);
 
@@ -390,6 +501,43 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
   const contactAttempts = Math.max(0, Math.floor(Number(attemptLead?.contactAttempts ?? 0)));
   const contactAttemptLoggedToday = !!attemptLead?.contactAttemptLoggedToday;
 
+  const toggleMarketplacePlatform = (platform: MarketplacePlatform, checked: boolean) => {
+    const current = getValues('marketplacePlatforms') ?? [];
+    if (checked) {
+      if (!current.includes(platform)) {
+        setValue('marketplacePlatforms', [...current, platform], { shouldValidate: true });
+      }
+      return;
+    }
+    setValue(
+      'marketplacePlatforms',
+      current.filter((p) => p !== platform),
+      { shouldValidate: true }
+    );
+  };
+
+  const handleRetryAfterSales = async () => {
+    if (!editingLeadId) return;
+    setRetryingAfterSales(true);
+    setSubmitError(null);
+    try {
+      const updated = await retryAfterSalesSync(editingLeadId);
+      syncLeadMeta(updated);
+      if (originalLead?.id === editingLeadId) {
+        setOriginalLead({ ...originalLead, ...updated });
+      }
+      if (discoveredLead?.id === editingLeadId) {
+        setDiscoveredLead({ ...discoveredLead, ...updated });
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Could not sync to After Sales.';
+      setSubmitError(message);
+    } finally {
+      setRetryingAfterSales(false);
+    }
+  };
+
   const handleLogContactAttempt = async () => {
     if (!editingLeadId) return;
     setAttemptError(null);
@@ -454,11 +602,18 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
         converted: data.converted,
         amount: Number(data.salesAmount) || 0,
         salesAmount: Number(data.salesAmount) || 0,
+        ...(data.converted ? { amountPaid: Number(data.amountPaid) || 0 } : {}),
         gstStatus: data.gstStatus || 'NO',
         gst: ['YES', 'APPLIED', 'APPLIED_THROUGH_US'].includes(data.gstStatus || 'NO'),
         gstCustomer: ['YES', 'APPLIED', 'APPLIED_THROUGH_US'].includes(data.gstStatus || 'NO'),
         paymentInfoShared: data.paymentInfoShared,
         followUpDate: data.followUpDate.toISOString(),
+        ...(data.converted && data.conversionProductPlan
+          ? { conversionProductPlan: data.conversionProductPlan }
+          : {}),
+        ...(data.converted && data.marketplacePlatforms?.length
+          ? { marketplacePlatforms: data.marketplacePlatforms }
+          : {}),
       };
 
       console.log('🚀 Preparing to save lead. ID:', originalLead?.id || 'NEW');
@@ -468,24 +623,16 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
         // Update existing lead (Edit Mode)
         const patchPayload = { ...payload };
         if (role !== 'ADMIN') delete patchPayload.mobile;
-        await updateLead(originalLead.id, patchPayload);
-        savedLead = { 
-          ...originalLead, 
-          ...data,
-          followUpDate: payload.followUpDate,
-          updatedAt: new Date().toISOString() 
-        } as Lead;
+        const apiLead = await updateLead(originalLead.id, patchPayload);
+        syncLeadMeta(apiLead);
+        savedLead = apiLead;
       } else if (discoveredLead) {
         // Update discovered lead (Add Mode turned into Edit)
         const patchPayload = { ...payload };
         if (role !== 'ADMIN') delete patchPayload.mobile;
-        await updateLead(discoveredLead.id, patchPayload);
-        savedLead = { 
-          ...discoveredLead, 
-          ...data, 
-          followUpDate: payload.followUpDate,
-          updatedAt: new Date().toISOString() 
-        } as Lead;
+        const apiLead = await updateLead(discoveredLead.id, patchPayload);
+        syncLeadMeta(apiLead);
+        savedLead = apiLead;
       } else {
         // Create new lead
         savedLead = await addLead(payload);
@@ -1028,6 +1175,83 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
 
         {converted && (
           <>
+            <div className="space-y-2 md:col-span-2">
+              <label className="text-sm font-semibold text-foreground">
+                Product / plan <span className="text-destructive">*</span>
+              </label>
+              <Select
+                key={`plan-${selectMountKey}`}
+                value={conversionProductPlan || 'placeholder'}
+                onValueChange={(v) => {
+                  if (v === 'placeholder') {
+                    setValue('conversionProductPlan', '', { shouldValidate: true });
+                    return;
+                  }
+                  setValue('conversionProductPlan', v as (typeof conversionProductPlans)[number], {
+                    shouldValidate: true,
+                  });
+                  const price = planPrices[v];
+                  if (price != null && price > 0) {
+                    setValue('salesAmount', price, { shouldValidate: true });
+                  }
+                }}
+              >
+                <SelectTrigger
+                  className={cn(
+                    'h-11 border-2 transition-colors hover:border-primary/50',
+                    errors.conversionProductPlan && 'border-destructive'
+                  )}
+                >
+                  <SelectValue placeholder="Select product / plan" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="placeholder">Select product / plan</SelectItem>
+                  {conversionProductPlans.map((plan) => (
+                    <SelectItem key={plan} value={plan}>
+                      {conversionProductPlanLabels[plan]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {errors.conversionProductPlan && (
+                <p className="text-sm text-red-600 font-medium">
+                  {errors.conversionProductPlan.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2 md:col-span-2">
+              <label className="text-sm font-semibold text-foreground">
+                After Sales platforms <span className="text-destructive">*</span>
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Choose where this client needs After Sales access. Selections are stored on the lead
+                and pushed to After Sales on conversion.
+              </p>
+              <div className="flex flex-wrap gap-4 pt-1">
+                {marketplacePlatforms.map((platform) => (
+                  <div key={platform} className="flex items-center gap-2">
+                    <Checkbox
+                      id={`platform-${platform}`}
+                      checked={selectedPlatforms.includes(platform)}
+                      onCheckedChange={(c) => toggleMarketplacePlatform(platform, c === true)}
+                    />
+                    <label
+                      htmlFor={`platform-${platform}`}
+                      className="text-sm font-medium cursor-pointer"
+                    >
+                      {marketplacePlatformLabels[platform]}
+                    </label>
+                  </div>
+                ))}
+              </div>
+              {errors.marketplacePlatforms && (
+                <p className="text-sm text-red-600 font-medium">
+                  {errors.marketplacePlatforms.message}
+                </p>
+              )}
+            </div>
+
             <div className="space-y-2">
               <label className="text-sm font-semibold text-foreground">Sale Amount <span className="text-destructive">*</span></label>
               <Input
@@ -1039,7 +1263,76 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
               {errors.salesAmount && (
                 <p className="text-sm text-red-600 font-medium">{errors.salesAmount.message}</p>
               )}
+              {conversionProductPlan && planPrices[conversionProductPlan] != null && (
+                <p className="text-xs text-muted-foreground">
+                  Configured plan price: ₹{Number(planPrices[conversionProductPlan]).toLocaleString()}. You can edit the sale amount.
+                </p>
+              )}
             </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-semibold text-foreground">Amount paid <span className="text-destructive">*</span></label>
+              <Input
+                type="number"
+                min={0}
+                {...register('amountPaid', { valueAsNumber: true })}
+                placeholder="0"
+                className="h-11 border-2 transition-colors hover:border-primary/50 focus:border-primary"
+              />
+              {errors.amountPaid && (
+                <p className="text-sm text-red-600 font-medium">{errors.amountPaid.message}</p>
+              )}
+              <p className="text-sm font-medium text-foreground">
+                Pending amount:{' '}
+                <span className="text-amber-700 dark:text-amber-300">
+                  ₹{pendingPreview.toLocaleString()}
+                </span>
+              </p>
+            </div>
+
+            {(afterSalesSyncMeta.status || isEditingExistingLead) && editingLeadId && (
+              <div className="md:col-span-2 rounded-lg border border-border bg-muted/40 p-4 space-y-2">
+                <p className="text-sm font-semibold">After Sales sync</p>
+                {afterSalesSyncMeta.status ? (
+                  <p className="text-sm text-muted-foreground">
+                    Status:{' '}
+                    <span className="font-medium text-foreground">
+                      {afterSalesSyncMeta.status}
+                    </span>
+                    {afterSalesSyncMeta.lastSyncAt
+                      ? ` · Last attempt ${format(new Date(afterSalesSyncMeta.lastSyncAt), 'PPp')}`
+                      : ''}
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Sync runs automatically when you save a newly converted lead.
+                  </p>
+                )}
+                {afterSalesSyncMeta.error && afterSalesSyncMeta.status === 'failed' && (
+                  <p className="text-sm text-destructive">{afterSalesSyncMeta.error}</p>
+                )}
+                {afterSalesSyncMeta.status === 'skipped' && (
+                  <p className="text-sm text-amber-800 dark:text-amber-200/90">
+                    Webhook is not configured on the server ({afterSalesSyncMeta.error ?? 'missing URL/secret'}).
+                  </p>
+                )}
+                {(afterSalesSyncMeta.status === 'failed' ||
+                  afterSalesSyncMeta.status === 'skipped') && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={retryingAfterSales}
+                    onClick={() => void handleRetryAfterSales()}
+                  >
+                    {retryingAfterSales ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    ) : null}
+                    Retry After Sales sync
+                  </Button>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>

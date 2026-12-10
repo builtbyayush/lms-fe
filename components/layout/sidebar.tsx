@@ -10,7 +10,8 @@ import {
   PlusCircle, 
   ShoppingCart,
   LogOut,
-  UserPlus
+  UserPlus,
+  IndianRupee,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -23,6 +24,7 @@ export function Sidebar() {
     { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/admin/influencers', label: 'Influencers', icon: Users },
     { href: '/admin/add-employee', label: 'Add Employee', icon: UserPlus },
+    { href: '/admin/plan-pricing', label: 'Plan Pricing', icon: IndianRupee },
     { href: '/sales/sales', label: 'Sales', icon: ShoppingCart },
   ];
 

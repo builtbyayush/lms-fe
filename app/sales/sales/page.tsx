@@ -789,6 +789,8 @@ export default function SalesPage() {
                         <TableHead className="h-10 px-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Influencer</TableHead>
                         <TableHead className="h-10 px-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Follow Up</TableHead>
                         <TableHead className="h-10 px-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Amount</TableHead>
+                        <TableHead className="h-10 px-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Paid</TableHead>
+                        <TableHead className="h-10 px-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Pending</TableHead>
                         <TableHead className="h-10 px-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">GST</TableHead>
                         <TableHead className="h-10 px-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Status</TableHead>
                         <TableHead className="h-10 px-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Actions</TableHead>
@@ -820,6 +822,19 @@ export default function SalesPage() {
                                 {lead?.followUpDate ? format(new Date(lead.followUpDate), 'MMM dd, yyyy') : '-'}
                               </TableCell>
                               <TableCell className="py-2 px-2 font-semibold text-xs text-emerald-600">₹{sale.amount.toLocaleString()}</TableCell>
+                              <TableCell className="py-2 px-2 text-xs">
+                                ₹{Number(sale.amountPaid ?? lead?.amountPaid ?? sale.amount).toLocaleString()}
+                              </TableCell>
+                              <TableCell className="py-2 px-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                                ₹{Number(
+                                  sale.pendingAmount ??
+                                    lead?.pendingAmount ??
+                                    Math.max(
+                                      0,
+                                      sale.amount - Number(sale.amountPaid ?? lead?.amountPaid ?? sale.amount),
+                                    ),
+                                ).toLocaleString()}
+                              </TableCell>
                               <TableCell className="py-2 px-2">
                                 <Badge variant={sale.gst ? 'success' : 'secondary'} className="h-5 px-1.5 text-[10px]">
                                   {sale.gst ? 'Yes' : 'No'}
@@ -857,7 +872,7 @@ export default function SalesPage() {
                         })
                       ) : (
                         <TableRow>
-                          <TableCell colSpan={role === 'ADMIN' ? 10 : 9} className="text-center text-muted-foreground py-12">
+                          <TableCell colSpan={role === 'ADMIN' ? 12 : 11} className="text-center text-muted-foreground py-12">
                             <div className="flex flex-col items-center justify-center gap-2">
                               <p>No sales found matching your filters</p>
                               <Button 
@@ -897,7 +912,7 @@ export default function SalesPage() {
                         <TableCell className="font-bold text-emerald-600 text-lg px-2">
                           ₹{totals.revenue.toLocaleString()}
                         </TableCell>
-                        <TableCell colSpan={3} className="px-2">
+                        <TableCell colSpan={5} className="px-2">
                           <Badge variant="secondary" className="font-semibold">
                             {totals.gstCount}/{totals.count}
                           </Badge>
@@ -1553,6 +1568,32 @@ export default function SalesPage() {
                 <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Payment information shared</p>
                 <p className="text-sm font-bold text-foreground">{viewingLead?.paymentInfoShared ? 'Yes' : 'No'}</p>
               </div>
+
+              {viewingLead?.converted && (
+                <div className="grid grid-cols-3 gap-4 pt-2 border-t border-border">
+                  <div>
+                    <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Sale amount</p>
+                    <p className="text-sm font-bold">₹{Number(viewingLead.salesAmount || 0).toLocaleString()}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Amount paid</p>
+                    <p className="text-sm font-bold">₹{Number(viewingLead.amountPaid ?? viewingLead.salesAmount ?? 0).toLocaleString()}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Pending amount</p>
+                    <p className="text-sm font-bold text-amber-700 dark:text-amber-300">
+                      ₹{Number(
+                        viewingLead.pendingAmount ??
+                          Math.max(
+                            0,
+                            Number(viewingLead.salesAmount || 0) -
+                              Number(viewingLead.amountPaid ?? viewingLead.salesAmount ?? 0),
+                          ),
+                      ).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Workflow Anchors */}
               <div className="grid grid-cols-2 gap-6 pt-4 border-t border-border">

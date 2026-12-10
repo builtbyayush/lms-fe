@@ -1,3 +1,8 @@
+import type {
+  ConversionProductPlan,
+  MarketplacePlatform,
+} from '@/lib/conversion-options';
+
 export type Role = 'ADMIN' | 'NON_ADMIN';
 
 export interface User {
@@ -46,10 +51,19 @@ export interface Lead {
   gstStatus?: 'YES' | 'NO' | 'APPLIED' | 'APPLIED_THROUGH_US';
   gstCustomer?: boolean;
   salesAmount?: number | null;
+  /** Collected so far. Null on older converted rows means treated as fully paid. */
+  amountPaid?: number | null;
+  /** Remaining balance returned by the API. */
+  pendingAmount?: number;
   /** Whether payment-related details have been shared with the lead */
   paymentInfoShared?: boolean;
   /** ISO timestamp when the lead was first converted; used for month-wise conversion reporting */
   conversionDate?: string | null;
+  conversionProductPlan?: ConversionProductPlan;
+  marketplacePlatforms?: MarketplacePlatform[];
+  afterSalesSyncStatus?: 'pending' | 'synced' | 'failed' | 'skipped' | null;
+  afterSalesSyncError?: string | null;
+  afterSalesLastSyncAt?: string | null;
   createdAt: string;
   updatedAt: string;
   createdBy?: string;
@@ -75,6 +89,8 @@ export interface Sale {
   leadId: string;
   influencerId: string;
   amount: number;
+  amountPaid?: number;
+  pendingAmount?: number;
   gst: boolean;
   saleDate: string;
   createdAt: string;

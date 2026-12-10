@@ -1,4 +1,10 @@
 import { Lead, Influencer } from '@/types';
+import {
+  conversionProductPlans,
+  marketplacePlatforms,
+  type ConversionProductPlan,
+  type MarketplacePlatform,
+} from '@/lib/conversion-options';
 
 export const gstStatuses = ['NO', 'YES', 'APPLIED', 'APPLIED_THROUGH_US'] as const;
 export type GstStatus = (typeof gstStatuses)[number];
@@ -96,8 +102,11 @@ export type LeadFormValues = {
   contactAttempts: number;
   converted: boolean;
   salesAmount: number | null;
+  amountPaid: number | null;
   gstStatus: GstStatus;
   paymentInfoShared: boolean;
+  conversionProductPlan: ConversionProductPlan | '';
+  marketplacePlatforms: MarketplacePlatform[];
 };
 
 export function mapLeadToFormValues(lead: Lead, influencers: Influencer[]): LeadFormValues {
@@ -167,7 +176,23 @@ export function mapLeadToFormValues(lead: Lead, influencers: Influencer[]): Lead
         : 0,
     converted: isConverted,
     salesAmount: backendAmount || null,
+    amountPaid:
+      lead.amountPaid == null
+        ? isConverted
+          ? backendAmount || 0
+          : 0
+        : Number(lead.amountPaid),
     gstStatus: resolvedGst,
     paymentInfoShared: !!lead.paymentInfoShared,
+    conversionProductPlan: conversionProductPlans.includes(
+      (lead.conversionProductPlan ?? '') as ConversionProductPlan
+    )
+      ? (lead.conversionProductPlan as ConversionProductPlan)
+      : '',
+    marketplacePlatforms: Array.isArray(lead.marketplacePlatforms)
+      ? lead.marketplacePlatforms.filter((p): p is MarketplacePlatform =>
+          marketplacePlatforms.includes(p as MarketplacePlatform)
+        )
+      : [],
   };
 }

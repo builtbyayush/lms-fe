@@ -58,7 +58,8 @@ interface Store {
   closeModal: (open?: boolean) => void;
 
   addLead: (lead: Omit<Lead, 'id' | 'createdAt'>) => Promise<Lead>;
-  updateLead: (id: string, updates: Partial<Lead>) => Promise<void>;
+  updateLead: (id: string, updates: Partial<Lead>) => Promise<Lead>;
+  retryAfterSalesSync: (leadId: string) => Promise<Lead>;
   logContactAttempt: (leadId: string) => Promise<Lead>;
   deleteLead: (id: string) => Promise<void>;
   deleteLeadsBulk: (ids: string[]) => Promise<{ deletedCount: number }>;
@@ -297,11 +298,34 @@ export const useStore = create<Store>()(
               const message = await parseApiError(response);
               throw new Error(message);
             }
+            const raw = (await response.json()) as Record<string, unknown>;
+            const updated = mapLeadFromApi(raw);
+            set((state) => ({
+              leads: state.leads.map((l) => (l.id === id ? { ...l, ...updated } : l)),
+            }));
             await get().loadLeads();
+            return updated;
           } catch (error) {
             console.error('Update lead error:', error);
             throw error;
           }
+        },
+
+        retryAfterSalesSync: async (leadId) => {
+          const response = await authFetch(
+            `${API_BASE_URL}/sales/leads/${leadId}/retry-after-sales-sync`,
+            { method: 'POST' },
+          );
+          if (!response.ok) {
+            const message = await parseApiError(response);
+            throw new Error(message);
+          }
+          const raw = (await response.json()) as Record<string, unknown>;
+          const updated = mapLeadFromApi(raw);
+          set((state) => ({
+            leads: state.leads.map((l) => (l.id === leadId ? { ...l, ...updated } : l)),
+          }));
+          return updated;
         },
 
         logContactAttempt: async (leadId) => {

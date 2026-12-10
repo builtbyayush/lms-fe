@@ -59,6 +59,10 @@ export function salesFromLeads(leads: Lead[]): Sale[] {
       leadId: String(item.id),
       influencerId: item.influencerId || '',
       amount: Number(item.salesAmount || (item as { amount?: number }).amount || 0),
+      amountPaid:
+        item.amountPaid == null ? undefined : Number(item.amountPaid),
+      pendingAmount:
+        item.pendingAmount == null ? undefined : Number(item.pendingAmount),
       gst:
         item.gstStatus === 'YES' ||
         item.gstStatus === 'APPLIED' ||
