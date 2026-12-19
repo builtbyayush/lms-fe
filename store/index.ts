@@ -23,6 +23,7 @@ interface Store {
   setRole: (role: Role | null) => void;
   setToken: (token: string | null) => void;
   logout: () => void;
+  refreshSession: () => Promise<void>;
 
   _hasHydrated: boolean;
   setHasHydrated: (state: boolean) => void;
@@ -109,6 +110,15 @@ export const useStore = create<Store>()(
         setRole: (role) => set({ role }),
         setToken: (token) => set({ token }),
         logout: () => set({ user: null, role: null, token: null, leads: [], sales: [] }),
+        refreshSession: async () => {
+          const { token } = get();
+          if (!token) return;
+          const response = await authFetch(`${API_BASE_URL}/auth/me`);
+          if (!response.ok) return;
+          const body = (await response.json()) as { user?: User };
+          if (!body.user?.role) return;
+          set({ user: body.user, role: body.user.role });
+        },
 
         _hasHydrated: false,
         setHasHydrated: (state) => set({ _hasHydrated: state }),

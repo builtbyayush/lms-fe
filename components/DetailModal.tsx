@@ -16,6 +16,7 @@ import {
   Clock
 } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
+import { FollowUpNotesHistory } from '@/components/FollowUpNotesHistory';
 
 export function DetailModal() {
   const { selectedItem, selectedItemType, isModalOpen, closeModal } = useStore();
@@ -320,14 +321,9 @@ function SaleDetails({ sale }: { sale: Sale }) {
         />
       </div>
 
-      {/* Notes Section */}
-      {lead?.notes && (
-        <div className="bg-muted/40 border border-border rounded-lg p-4 mt-2">
-           <h4 className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
-             <TrendingUp className="h-4 w-4" />
-             Notes
-           </h4>
-           <p className="text-muted-foreground text-sm leading-relaxed">{lead.notes}</p>
+      {(lead?.notesHistory?.length || lead?.notes) && (
+        <div className="mt-2">
+          <FollowUpNotesHistory notes={lead?.notes} history={lead?.notesHistory} />
         </div>
       )}
     </div>

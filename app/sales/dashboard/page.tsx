@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { subMonths, addMonths, format } from 'date-fns';
 import { LeadForm } from '@/components/LeadForm';
+import { FollowUpNotesHistory } from '@/components/FollowUpNotesHistory';
 import { Lead } from '@/types';
 import {
   effectiveConversionDate,
@@ -1148,12 +1149,9 @@ export default function SalesDashboardPage() {
               </div>
 
               {/* Notes Context */}
-              {viewingLead?.notes && (
+              {(viewingLead?.notesHistory?.length || viewingLead?.notes) && (
                 <div className="space-y-3 pt-6 border-t border-border">
-                  <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Context & Audit Notes</p>
-                  <div className="p-4 bg-amber-50/50 border border-amber-100 rounded-2xl text-sm text-amber-900 font-medium leading-relaxed italic">
-                    "{viewingLead.notes}"
-                  </div>
+                  <FollowUpNotesHistory notes={viewingLead.notes} history={viewingLead.notesHistory} />
                 </div>
               )}
             </div>

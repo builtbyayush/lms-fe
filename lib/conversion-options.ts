@@ -17,3 +17,6 @@ export const marketplacePlatformLabels: Record<MarketplacePlatform, string> = {
   flipkart: 'Flipkart',
   meesho: 'Meesho',
 };
+
+export const platformScopes = ['single', 'all'] as const;
+export type PlatformScope = (typeof platformScopes)[number];

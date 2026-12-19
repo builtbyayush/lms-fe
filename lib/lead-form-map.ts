@@ -2,9 +2,12 @@ import { Lead, Influencer } from '@/types';
 import {
   conversionProductPlans,
   marketplacePlatforms,
+  platformScopes,
   type ConversionProductPlan,
   type MarketplacePlatform,
+  type PlatformScope,
 } from '@/lib/conversion-options';
+import type { LeadNote } from '@/types';
 
 export const gstStatuses = ['NO', 'YES', 'APPLIED', 'APPLIED_THROUGH_US'] as const;
 export type GstStatus = (typeof gstStatuses)[number];
@@ -93,11 +96,14 @@ export type LeadFormValues = {
   address: string;
   pincode: string;
   email: string;
+  gstin: string;
+  companyName: string;
   influencerId: string;
   sourceCode: string;
   callStatus: '' | LeadCallStatus;
   rating: number | null;
   notes: string;
+  notesHistory: LeadNote[];
   followUpDate: Date | null;
   contactAttempts: number;
   converted: boolean;
@@ -107,6 +113,7 @@ export type LeadFormValues = {
   paymentInfoShared: boolean;
   conversionProductPlan: ConversionProductPlan | '';
   marketplacePlatforms: MarketplacePlatform[];
+  platformScope: PlatformScope | '';
 };
 
 export function mapLeadToFormValues(lead: Lead, influencers: Influencer[]): LeadFormValues {
@@ -164,11 +171,14 @@ export function mapLeadToFormValues(lead: Lead, influencers: Influencer[]): Lead
     address: String(lead.address || ''),
     pincode: String(lead.pincode || ''),
     email: String(lead.email || ''),
+    gstin: String(lead.gstin || ''),
+    companyName: String(lead.companyName || ''),
     influencerId: infId,
     sourceCode: resolvedSourceCode,
     callStatus,
     rating: lead.rating ?? null,
     notes: String(lead.notes || ''),
+    notesHistory: Array.isArray(lead.notesHistory) ? lead.notesHistory : [],
     followUpDate: fDate,
     contactAttempts:
       typeof lead.contactAttempts === 'number' && lead.contactAttempts >= 0
@@ -194,5 +204,14 @@ export function mapLeadToFormValues(lead: Lead, influencers: Influencer[]): Lead
           marketplacePlatforms.includes(p as MarketplacePlatform)
         )
       : [],
+    platformScope: platformScopes.includes(lead.platformScope as PlatformScope)
+      ? (lead.platformScope as PlatformScope)
+      : Array.isArray(lead.marketplacePlatforms) &&
+          lead.marketplacePlatforms.length === marketplacePlatforms.length
+        ? 'all'
+        : Array.isArray(lead.marketplacePlatforms) &&
+            lead.marketplacePlatforms.length === 1
+          ? 'single'
+          : '',
   };
 }

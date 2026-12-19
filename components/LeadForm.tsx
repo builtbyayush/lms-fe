@@ -18,6 +18,8 @@ import { API_BASE_URL } from '@/lib/api';
 import { format } from 'date-fns';
 import { CalendarIcon, Star, CheckCircle, Loader2, Info, PhoneCall } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { FollowUpNotesHistory } from '@/components/FollowUpNotesHistory';
 import { Influencer, Lead } from '@/types';
 import { cn } from '@/lib/utils';
 import { useLeadFormBootstrap } from '@/hooks/useLeadFormBootstrap';
@@ -37,7 +39,9 @@ import {
   conversionProductPlanLabels,
   marketplacePlatforms,
   marketplacePlatformLabels,
+  platformScopes,
   type MarketplacePlatform,
+  type PlatformScope,
 } from '@/lib/conversion-options';
 
 const toId = extractId;
@@ -66,11 +70,13 @@ const leadSchema = z.object({
   address: z.string().optional(),
   pincode: z.string().optional(),
   email: z.string().email('Invalid email address').or(z.literal('')),
+  gstin: z.string().optional(),
+  companyName: z.string().optional(),
   influencerId: z.string().min(1, 'Please select an influencer'),
   sourceCode: z.string().optional(),
   callStatus: z.enum(leadCallStatuses).or(z.literal('')).refine((v) => v !== '', 'Please select call status'),
   rating: z.number().min(1).max(5).nullable().optional(),
-  notes: z.string().min(1, 'Notes are required'),
+  notes: z.string().optional(),
   followUpDate: z.date().nullable().optional(),
   converted: z.boolean(),
   salesAmount: z.number().min(0).optional().nullable(),
@@ -82,6 +88,7 @@ const leadSchema = z.object({
     .or(z.literal(''))
     .optional(),
   marketplacePlatforms: z.array(z.enum(marketplacePlatforms)).default([]),
+  platformScope: z.enum(platformScopes).or(z.literal('')).optional(),
 }).superRefine((data, ctx) => {
   if (!data.followUpDate) {
     ctx.addIssue({
@@ -91,6 +98,55 @@ const leadSchema = z.object({
     });
   }
   if (data.converted) {
+    if (!data.email?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Email is required when converting',
+        path: ['email'],
+      });
+    }
+    if (!data.state?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'State is required when converting',
+        path: ['state'],
+      });
+    }
+    if (!data.city?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'City is required when converting',
+        path: ['city'],
+      });
+    }
+    if (!data.address?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Billing / home address is required when converting',
+        path: ['address'],
+      });
+    }
+    if (!data.pincode?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Pincode is required when converting',
+        path: ['pincode'],
+      });
+    }
+    if (data.gstStatus === 'YES' && !/^[0-9A-Za-z]{15}$/.test(String(data.gstin || '').trim())) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Enter the 15-character GSTIN',
+        path: ['gstin'],
+      });
+    }
+    if (!data.platformScope) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Select single-platform or all-platform scope',
+        path: ['platformScope'],
+      });
+    }
     if (!data.conversionProductPlan) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -98,10 +154,17 @@ const leadSchema = z.object({
         path: ['conversionProductPlan'],
       });
     }
-    if (!data.marketplacePlatforms?.length) {
+    if (data.platformScope === 'single' && data.marketplacePlatforms?.length !== 1) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'Select at least one marketplace platform',
+        message: 'Select exactly one marketplace platform',
+        path: ['marketplacePlatforms'],
+      });
+    }
+    if (data.platformScope === 'all' && data.marketplacePlatforms?.length !== marketplacePlatforms.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'All-platform scope includes Amazon, Flipkart, and Meesho',
         path: ['marketplacePlatforms'],
       });
     }
@@ -225,6 +288,8 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
       address: '',
       pincode: '',
       email: '',
+      gstin: '',
+      companyName: '',
       influencerId: '',
       sourceCode: '',
       callStatus: '',
@@ -238,6 +303,7 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
       paymentInfoShared: false,
       conversionProductPlan: '',
       marketplacePlatforms: [],
+      platformScope: '',
     },
   });
 
@@ -250,6 +316,7 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
   const stateField = watch('state');
   const influencerIdField = watch('influencerId');
   const conversionProductPlan = watch('conversionProductPlan');
+  const platformScope = watch('platformScope');
   const salesAmountWatch = watch('salesAmount');
   const amountPaidWatch = watch('amountPaid');
   const pendingPreview = Math.max(
@@ -328,7 +395,7 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
       setDiscoveredLead(null);
       setShowAlert(false);
       setInfluencerReadOnly(!!lead.influencerId);
-      reset(values);
+      reset({ ...values, notes: '' });
       syncLeadMeta(lead);
       setSelectMountKey((k) => k + 1);
       return;
@@ -351,6 +418,8 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
       address: '',
       pincode: '',
       email: '',
+      gstin: '',
+      companyName: '',
       influencerId: '',
       sourceCode: '',
       callStatus: '',
@@ -364,6 +433,7 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
       paymentInfoShared: false,
       conversionProductPlan: '',
       marketplacePlatforms: [],
+      platformScope: '',
     });
     setAfterSalesSyncMeta({});
     setSelectMountKey((k) => k + 1);
@@ -443,7 +513,7 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
         setDiscoveredLead(found);
         setShowAlert(true);
         setInfluencerReadOnly(true);
-        reset(values);
+        reset({ ...values, notes: '' });
         setSelectMountKey((k) => k + 1);
       };
       void run();
@@ -581,6 +651,12 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
         return;
       }
 
+      const isCreate = !originalLead && !discoveredLead;
+      if (isCreate && !String(data.notes || '').trim()) {
+        setError('notes', { type: 'manual', message: 'Notes are required' });
+        return;
+      }
+
       const ratingNum = data.rating != null ? Number(data.rating) : undefined;
 
       const payload: any = {
@@ -591,6 +667,8 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
         address: data.address || '',
         pincode: data.pincode || '',
         ...(data.email?.trim() && { email: data.email.trim() }),
+        ...(data.gstin?.trim() && { gstin: data.gstin.trim().toUpperCase() }),
+        ...(data.companyName?.trim() && { companyName: data.companyName.trim() }),
         influencerId: data.influencerId,
         sourceCode: data.sourceCode || activeSourceCode,
         callStatus: data.callStatus,
@@ -598,7 +676,7 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
           ratingNum != null &&
           ratingNum >= 1 &&
           ratingNum <= 5 && { rating: ratingNum }),
-        notes: data.notes,
+        ...(String(data.notes || '').trim() ? { notes: String(data.notes).trim() } : {}),
         converted: data.converted,
         amount: Number(data.salesAmount) || 0,
         salesAmount: Number(data.salesAmount) || 0,
@@ -613,6 +691,9 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
           : {}),
         ...(data.converted && data.marketplacePlatforms?.length
           ? { marketplacePlatforms: data.marketplacePlatforms }
+          : {}),
+        ...(data.converted && data.platformScope
+          ? { platformScope: data.platformScope }
           : {}),
       };
 
@@ -862,7 +943,7 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-semibold text-foreground">Address</label>
+          <label className="text-sm font-semibold text-foreground">Billing / home address</label>
           <Input 
             {...register('address')} 
             placeholder="123 Main Street"
@@ -1057,11 +1138,20 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
           )}
         </div>
 
-        <div className="space-y-2">
-          <label className="text-sm font-semibold text-foreground">Notes <span className="text-destructive">*</span></label>
+        <div className="space-y-2 md:col-span-2">
+          <label className="text-sm font-semibold text-foreground">
+            {isEditingExistingLead ? 'Add follow-up note' : 'Notes'}
+            {!isEditingExistingLead && <span className="text-destructive"> *</span>}
+          </label>
+          {isEditingExistingLead && (
+            <FollowUpNotesHistory
+              notes={attemptLead?.notes}
+              history={attemptLead?.notesHistory}
+            />
+          )}
           <Input 
             {...register('notes')} 
-            placeholder="Enter notes here..."
+            placeholder={isEditingExistingLead ? 'Append a new follow-up note...' : 'Enter notes here...'}
             className={cn(
               "h-11 border-2 transition-colors hover:border-primary/50 focus:border-primary",
               errors.notes && 'border-destructive'
@@ -1157,6 +1247,32 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
           )}
         </div>
 
+        <div className="space-y-2">
+          <label className="text-sm font-semibold text-foreground">
+            GSTIN {gstStatus === 'YES' && converted ? <span className="text-destructive">*</span> : null}
+          </label>
+          <Input
+            {...register('gstin')}
+            placeholder="15-character GSTIN"
+            className={cn(
+              "h-11 border-2 transition-colors hover:border-primary/50 focus:border-primary",
+              errors.gstin && 'border-destructive'
+            )}
+          />
+          {errors.gstin && (
+            <p className="text-sm text-red-600 font-medium">{errors.gstin.message}</p>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-sm font-semibold text-foreground">Company name</label>
+          <Input
+            {...register('companyName')}
+            placeholder="Optional"
+            className="h-11 border-2 transition-colors hover:border-primary/50 focus:border-primary"
+          />
+        </div>
+
         <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-4">
           <Checkbox
             id="paymentInfoShared"
@@ -1222,11 +1338,46 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
 
             <div className="space-y-2 md:col-span-2">
               <label className="text-sm font-semibold text-foreground">
+                Platform scope <span className="text-destructive">*</span>
+              </label>
+              <RadioGroup
+                value={platformScope || ''}
+                onValueChange={(value) => {
+                  const scope = value as PlatformScope;
+                  setValue('platformScope', scope, { shouldValidate: true });
+                  if (scope === 'all') {
+                    setValue('marketplacePlatforms', [...marketplacePlatforms], {
+                      shouldValidate: true,
+                    });
+                  } else if ((getValues('marketplacePlatforms') ?? []).length !== 1) {
+                    setValue('marketplacePlatforms', [], { shouldValidate: true });
+                  }
+                }}
+                className="flex flex-wrap gap-4"
+              >
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <RadioGroupItem value="single" id="scope-single" />
+                  Single platform
+                </label>
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <RadioGroupItem value="all" id="scope-all" />
+                  All platforms
+                </label>
+              </RadioGroup>
+              {errors.platformScope && (
+                <p className="text-sm text-red-600 font-medium">
+                  {errors.platformScope.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2 md:col-span-2">
+              <label className="text-sm font-semibold text-foreground">
                 After Sales platforms <span className="text-destructive">*</span>
               </label>
               <p className="text-xs text-muted-foreground">
-                Choose where this client needs After Sales access. Selections are stored on the lead
-                and pushed to After Sales on conversion.
+                Single-platform scope opens one marketplace. All-platform scope opens Amazon,
+                Flipkart, and Meesho.
               </p>
               <div className="flex flex-wrap gap-4 pt-1">
                 {marketplacePlatforms.map((platform) => (
@@ -1234,7 +1385,18 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
                     <Checkbox
                       id={`platform-${platform}`}
                       checked={selectedPlatforms.includes(platform)}
-                      onCheckedChange={(c) => toggleMarketplacePlatform(platform, c === true)}
+                      disabled={platformScope === 'all'}
+                      onCheckedChange={(c) => {
+                        if (platformScope === 'single') {
+                          setValue(
+                            'marketplacePlatforms',
+                            c === true ? [platform] : [],
+                            { shouldValidate: true },
+                          );
+                          return;
+                        }
+                        toggleMarketplacePlatform(platform, c === true);
+                      }}
                     />
                     <label
                       htmlFor={`platform-${platform}`}

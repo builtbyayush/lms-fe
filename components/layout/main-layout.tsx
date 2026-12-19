@@ -4,13 +4,19 @@ import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
 import { useStore } from '@/store';
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { EmployeeMonthScopeBanner } from '@/components/employee-month-scope-banner';
 import { getCurrentMonthRange, isEmployeeScopedView } from '@/lib/employee-month-scope';
 
 export function MainLayout({ children }: { children: React.ReactNode }) {
-  const { role, _hasHydrated, loadInfluencers, loadInteractions, setDateRange } = useStore();
+  const { role, _hasHydrated, loadInfluencers, loadInteractions, setDateRange, refreshSession } = useStore();
   const router = useRouter();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (!_hasHydrated) return;
+    void refreshSession();
+  }, [_hasHydrated, refreshSession]);
 
   useEffect(() => {
     if (!_hasHydrated) return;
@@ -20,12 +26,17 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    if (pathname.startsWith('/admin') && role !== 'ADMIN') {
+      router.push('/sales/dashboard');
+      return;
+    }
+
     const loadData = async () => {
       await Promise.all([loadInfluencers(), loadInteractions()]);
     };
 
     loadData();
-  }, [role, _hasHydrated, router, loadInfluencers, loadInteractions]);
+  }, [role, _hasHydrated, router, pathname, loadInfluencers, loadInteractions]);
 
   useEffect(() => {
     if (!_hasHydrated || !isEmployeeScopedView(role)) return;
@@ -34,6 +45,10 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
   }, [role, _hasHydrated, setDateRange]);
 
   if (!_hasHydrated || !role) {
+    return null;
+  }
+
+  if (pathname.startsWith('/admin') && role !== 'ADMIN') {
     return null;
   }
 

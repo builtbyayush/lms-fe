@@ -35,6 +35,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { LeadForm } from '@/components/LeadForm';
+import { FollowUpNotesHistory } from '@/components/FollowUpNotesHistory';
 import {
   Dialog,
   DialogContent,
@@ -1613,12 +1614,9 @@ export default function SalesPage() {
               </div>
 
               {/* Notes Context */}
-              {viewingLead?.notes && (
+              {(viewingLead?.notesHistory?.length || viewingLead?.notes) && (
                 <div className="space-y-3 pt-6 border-t border-border">
-                  <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Context & Audit Notes</p>
-                  <div className="p-4 bg-amber-50/50 border border-amber-100 rounded-2xl text-sm text-amber-900 font-medium leading-relaxed italic">
-                    "{viewingLead.notes}"
-                  </div>
+                  <FollowUpNotesHistory notes={viewingLead.notes} history={viewingLead.notesHistory} />
                 </div>
               )}
             </div>

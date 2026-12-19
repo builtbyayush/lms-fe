@@ -1,7 +1,14 @@
 import type {
   ConversionProductPlan,
   MarketplacePlatform,
+  PlatformScope,
 } from '@/lib/conversion-options';
+
+export interface LeadNote {
+  text: string;
+  createdAt: string | null;
+  createdBy?: string | null;
+}
 
 export type Role = 'ADMIN' | 'NON_ADMIN';
 
@@ -36,11 +43,14 @@ export interface Lead {
   address?: string;
   pincode?: string;
   email?: string;
+  gstin?: string;
+  companyName?: string;
   influencerId: string;
   sourceCode?: string;
   callStatus: 'CONNECTED' | 'NOT_CONNECTED' | 'BUSY' | 'WRONG_NUMBER';
   rating: number | null;
   notes?: string;
+  notesHistory?: LeadNote[];
   followUpDate: string | null;
   /** Total contact attempts logged for this lead (server-managed). */
   contactAttempts?: number;
@@ -61,6 +71,7 @@ export interface Lead {
   conversionDate?: string | null;
   conversionProductPlan?: ConversionProductPlan;
   marketplacePlatforms?: MarketplacePlatform[];
+  platformScope?: PlatformScope | null;
   afterSalesSyncStatus?: 'pending' | 'synced' | 'failed' | 'skipped' | null;
   afterSalesSyncError?: string | null;
   afterSalesLastSyncAt?: string | null;

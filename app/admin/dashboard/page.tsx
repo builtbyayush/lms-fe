@@ -29,6 +29,7 @@ import {
   PhoneCall
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { FollowUpNotesHistory } from '@/components/FollowUpNotesHistory';
 import { cn } from '@/lib/utils';
 import {
   Dialog,
@@ -1106,12 +1107,9 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              {viewingLead?.notes && (
+              {(viewingLead?.notesHistory?.length || viewingLead?.notes) && (
                 <div className="space-y-3 pt-6 border-t border-border">
-                  <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Administrative Intelligence Notes</p>
-                  <div className="p-4 bg-blue-50/30 border border-blue-100 rounded-2xl text-sm text-foreground font-bold leading-relaxed italic shadow-inner">
-                    "{viewingLead.notes}"
-                  </div>
+                  <FollowUpNotesHistory notes={viewingLead.notes} history={viewingLead.notesHistory} />
                 </div>
               )}
             </div>
