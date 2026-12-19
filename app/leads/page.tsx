@@ -146,10 +146,14 @@ function LeadsContent() {
       });
     }
 
-    // 1. Search filters (Combined name and mobile search)
+    // 1. Search filters (name, mobile, and company). Funnel status is applied separately.
     if (nameFilter) {
       const q = nameFilter.toLowerCase();
-      filtered = filtered.filter(l => l.name.toLowerCase().includes(q) || l.mobile.includes(q));
+      filtered = filtered.filter(l =>
+        l.name.toLowerCase().includes(q) ||
+        l.mobile.includes(q) ||
+        (l.companyName || '').toLowerCase().includes(q)
+      );
     }
 
     // 2. Creation Date range filter (createdAt) — skip in follow-up queue so overdue leads are not hidden
@@ -388,7 +392,7 @@ function LeadsContent() {
             <div className="relative flex-1 min-w-[300px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input 
-                placeholder="Search leads with phone and name..." 
+                placeholder="Search leads with phone, name, and company..." 
                 className="pl-10 h-11 bg-card border-border"
                 value={nameFilter}
                 onChange={(e) => setNameFilter(e.target.value)}
