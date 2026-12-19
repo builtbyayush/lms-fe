@@ -190,7 +190,7 @@ export function mapLeadToFormValues(lead: Lead, influencers: Influencer[]): Lead
       lead.amountPaid == null
         ? isConverted
           ? backendAmount || 0
-          : 0
+          : null
         : Number(lead.amountPaid),
     gstStatus: resolvedGst,
     paymentInfoShared: !!lead.paymentInfoShared,

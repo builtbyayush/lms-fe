@@ -21,7 +21,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { FollowUpNotesHistory } from '@/components/FollowUpNotesHistory';
 import { Influencer, Lead } from '@/types';
-import { cn } from '@/lib/utils';
+import { cn, selectZeroDraft } from '@/lib/utils';
 import { useLeadFormBootstrap } from '@/hooks/useLeadFormBootstrap';
 import {
   extractId,
@@ -176,14 +176,8 @@ const leadSchema = z.object({
         path: ['salesAmount'],
       });
     }
-    const paid = data.amountPaid;
-    if (paid == null || Number.isNaN(Number(paid))) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Amount paid is required when converting',
-        path: ['amountPaid'],
-      });
-    } else if (amt != null && Number(paid) > Number(amt)) {
+    const paid = data.amountPaid == null || Number.isNaN(Number(data.amountPaid)) ? 0 : Number(data.amountPaid);
+    if (amt != null && paid > Number(amt)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Amount paid cannot exceed the sale amount',
@@ -298,7 +292,7 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
       followUpDate: null,
       converted: false,
       salesAmount: null,
-      amountPaid: 0,
+      amountPaid: null,
       gstStatus: 'NO',
       paymentInfoShared: false,
       conversionProductPlan: '',
@@ -428,7 +422,7 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
       followUpDate: null,
       converted: false,
       salesAmount: null,
-      amountPaid: 0,
+      amountPaid: null,
       gstStatus: 'NO',
       paymentInfoShared: false,
       conversionProductPlan: '',
@@ -1201,10 +1195,14 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium">Converted</label>
+          <label className="text-sm font-medium" htmlFor="lead-converted">Converted</label>
           <div className="flex items-center gap-3">
             <button
+              id="lead-converted"
               type="button"
+              role="switch"
+              aria-checked={converted}
+              aria-label="Converted"
               onClick={() => setValue('converted', !converted)}
               className={cn(
                 "relative inline-flex h-7 w-14 items-center rounded-full transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2",
@@ -1415,11 +1413,21 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-semibold text-foreground">Sale Amount <span className="text-destructive">*</span></label>
+              <label className="text-sm font-semibold text-foreground" htmlFor="lead-sales-amount">Sale amount (₹) <span className="text-destructive">*</span></label>
               <Input
+                id="lead-sales-amount"
                 type="number"
                 {...register('salesAmount', { valueAsNumber: true })}
                 placeholder="50000"
+                onFocus={(event) => {
+                  if (event.currentTarget.value === '0') selectZeroDraft(event.currentTarget);
+                }}
+                onMouseUp={(event) => {
+                  if (event.currentTarget.value === '0') {
+                    event.preventDefault();
+                    selectZeroDraft(event.currentTarget);
+                  }
+                }}
                 className="h-11 border-2 transition-colors hover:border-primary/50 focus:border-primary"
               />
               {errors.salesAmount && (
@@ -1433,14 +1441,35 @@ export function LeadForm({ initialMobile, initialData, onSuccess, onCancel, show
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-semibold text-foreground">Amount paid <span className="text-destructive">*</span></label>
+              <label className="text-sm font-semibold text-foreground" htmlFor="lead-amount-paid">Amount paid (₹) <span className="text-destructive">*</span></label>
               <Input
+                id="lead-amount-paid"
                 type="number"
                 min={0}
-                {...register('amountPaid', { valueAsNumber: true })}
                 placeholder="0"
+                value={amountPaidWatch == null || Number.isNaN(Number(amountPaidWatch)) ? '' : amountPaidWatch}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  setValue('amountPaid', raw === '' ? null : Number(raw), { shouldValidate: true, shouldDirty: true });
+                }}
+                onFocus={(event) => {
+                  if (event.currentTarget.value === '0') selectZeroDraft(event.currentTarget);
+                }}
+                onMouseUp={(event) => {
+                  if (event.currentTarget.value === '0') {
+                    event.preventDefault();
+                    selectZeroDraft(event.currentTarget);
+                  }
+                }}
+                onBlur={() => {
+                  const current = getValues('amountPaid');
+                  if (current == null || Number.isNaN(Number(current))) {
+                    setValue('amountPaid', 0, { shouldValidate: true });
+                  }
+                }}
                 className="h-11 border-2 transition-colors hover:border-primary/50 focus:border-primary"
               />
+              <p className="text-xs text-muted-foreground">Leave blank for ₹0. Typing replaces a selected 0.</p>
               {errors.amountPaid && (
                 <p className="text-sm text-red-600 font-medium">{errors.amountPaid.message}</p>
               )}

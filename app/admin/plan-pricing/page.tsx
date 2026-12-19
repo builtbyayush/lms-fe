@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { API_BASE_URL, parseApiError } from '@/lib/api';
+import { selectZeroDraft } from '@/lib/utils';
 import { useStore } from '@/store';
 import {
   conversionProductPlanLabels,
@@ -102,17 +103,33 @@ export default function PlanPricingPage() {
             conversionProductPlans.map((plan) => (
               <div key={plan} className="space-y-1">
                 <label className="text-sm font-semibold" htmlFor={`price-${plan}`}>
-                  {conversionProductPlanLabels[plan]}
+                  {conversionProductPlanLabels[plan]} price (₹)
                 </label>
                 <Input
                   id={`price-${plan}`}
                   type="number"
                   min={0}
+                  placeholder="0"
                   value={prices[plan]}
+                  onFocus={(e) => {
+                    if (e.currentTarget.value === '0') selectZeroDraft(e.currentTarget);
+                  }}
+                  onMouseUp={(e) => {
+                    if (e.currentTarget.value === '0') {
+                      e.preventDefault();
+                      selectZeroDraft(e.currentTarget);
+                    }
+                  }}
                   onChange={(e) =>
                     setPrices((prev) => ({ ...prev, [plan]: e.target.value }))
                   }
+                  onBlur={(e) => {
+                    if (e.currentTarget.value.trim() === '') {
+                      setPrices((prev) => ({ ...prev, [plan]: '0' }));
+                    }
+                  }}
                 />
+                <p className="text-xs text-muted-foreground">0 means this plan does not prefill a sale amount.</p>
               </div>
             ))
           )}
